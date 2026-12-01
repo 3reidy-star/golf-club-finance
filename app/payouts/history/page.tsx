@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
+import EditPayoutForm from "./EditPayoutForm";
 import DeletePayoutButton from "./DeletePayoutButton";
 
 export const dynamic =
@@ -247,6 +248,30 @@ export default async function HistoryPage() {
 
                         {(
                           <td className="px-4 py-3 text-right">
+                            {payout.status === "APPROVED" && payout.topUps.every((line) => !line.completed) && (
+                              <EditPayoutForm
+                                key={payout.updatedAt.toISOString()}
+                                id={payout.id}
+                                version={payout.updatedAt.toISOString()}
+                                reason={payout.reason}
+                                calculationType={payout.calculationType}
+                                players={payout.players}
+                                amountPerPlayer={payout.amountPerPlayer?.toFixed(2) ?? null}
+                                gross={payout.grossAmount.toFixed(2)}
+                                fee={payout.paymentFeeAmount.toFixed(2)}
+                                playerLines={payout.topUps.filter((line) => line.recipientType === "PLAYER").map((line) => ({
+                                  id: line.id,
+                                  name: line.recipientName,
+                                  amount: line.amount.toFixed(2),
+                                }))}
+                              />
+                            )}
+                            {payout.approvalNotes && (
+                              <details className="my-2 text-sm text-slate-600">
+                                <summary className="cursor-pointer">Approval notes</summary>
+                                <p className="max-w-sm whitespace-pre-wrap text-left">{payout.approvalNotes}</p>
+                              </details>
+                            )}
                             <DeletePayoutButton
                               payoutId={
                                 payout.id

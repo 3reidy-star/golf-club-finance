@@ -1,12 +1,13 @@
 "use server";
 
-import { PayoutStatus } from "@prisma/client";
+import { PayoutStatus, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
 
 export async function markPlayerTopUpComplete(
   topUpId: string,
+  expectedVersion: string,
 ) {
   const kevin = await prisma.user.findUnique({
     where: {
@@ -46,6 +47,10 @@ export async function markPlayerTopUpComplete(
       throw new Error(
         "This payout is not awaiting top-up.",
       );
+    }
+
+    if (topUp.updatedAt.toISOString() !== expectedVersion) {
+      throw new Error("This top-up has changed. Refresh the page and check the details before continuing.");
     }
 
     if (topUp.completed) {
@@ -88,7 +93,7 @@ export async function markPlayerTopUpComplete(
         },
       });
     }
-  });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
   revalidatePath("/payouts/top-ups");
   revalidatePath("/payouts/section-payments");

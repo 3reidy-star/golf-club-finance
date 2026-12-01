@@ -214,6 +214,7 @@ export default async function TopUpsPage() {
 
                                     await markPlayerTopUpComplete(
                                       topUp.id,
+                                      topUp.updatedAt.toISOString(),
                                     );
                                   }}
                                 >
