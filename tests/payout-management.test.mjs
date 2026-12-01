@@ -118,3 +118,52 @@ test('manual Men’s payouts without a competition link remain separate and can 
     assert.ok(!message.includes('26/10/2026'), 'request date must not be presented as a competition date');
   }
 });
+
+test('an approved payout correction updates the pending section balance and records the previous figures', async () => {
+  const updatedAt = new Date('2026-11-01T12:00:00Z');
+  const writes = [];
+  const payout = {
+    id: 'payout', status: 'APPROVED', updatedAt, calculationType: 'MANUAL_AMOUNT',
+    reason: 'October Medal', grossAmount: 100, paymentFeeRate: 0.04, paymentFeeAmount: 4,
+    additionalFees: 0, section: { name: 'Men’s Section' }, topUps: [
+      { id: 'player', recipientType: 'PLAYER', recipientName: 'Alex', amount: 20, completed: false },
+      { id: 'section', recipientType: 'SECTION_ACCOUNT', recipientName: 'Men’s Section', amount: 76, completed: false },
+    ],
+  };
+  const tx = {
+    payoutRequest: { findUnique: async () => payout, update: async ({ data }) => writes.push(data) },
+    payoutTopUp: {
+      update: async ({ data }) => writes.push(data),
+      delete: async ({ where }) => writes.push(where),
+      create: async ({ data }) => writes.push(data),
+    },
+  };
+  const { editApprovedPayout } = load('../app/payouts/history/actions.ts', {
+    '@/auth': { auth: async () => ({ user: { id: 'treasurer' } }) },
+    '@/lib/prisma': { prisma: {
+      user: { findFirst: async () => ({ id: 'treasurer' }) },
+      $transaction: async (operation, options) => {
+        assert.equal(options.isolationLevel, 'Serializable');
+        return operation(tx);
+      },
+    } },
+    'next/cache': { revalidatePath() {} },
+  });
+  const form = new FormData();
+  for (const [key, value] of Object.entries({
+    reason: 'October Medal', correction: 'Corrected receipts', gross: '125', 'name-player': 'Alex', 'amount-player': '30',
+  })) form.set(key, value);
+
+  await assert.rejects(editApprovedPayout('payout', 'stale', form), /changed/);
+  payout.topUps[0].completed = true;
+  await assert.rejects(editApprovedPayout('payout', updatedAt.toISOString(), form), /no completed payments/);
+  assert.equal(writes.length, 0);
+  payout.topUps[0].completed = false;
+  await editApprovedPayout('payout', updatedAt.toISOString(), form);
+  assert.equal(writes[0].paymentFeeAmount, 5);
+  assert.equal(writes[0].netTopUpAmount, 120);
+  assert.match(writes[0].approvalNotes, /Corrected receipts[\s\S]*gross £100.00/);
+  assert.equal(writes[1].amount, 30);
+  assert.equal(writes[2].id, 'section');
+  assert.equal(writes[3].amount, 90);
+});
