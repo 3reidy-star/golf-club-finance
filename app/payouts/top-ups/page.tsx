@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 import {
   markPlayerTopUpComplete,
+  swapOutstandingPlayerPrizes,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -148,6 +149,28 @@ export default async function TopUpsPage() {
                     <Link href={`/competitions/mens-payouts#${payout.id}`} className="mt-4 inline-block text-sm font-semibold text-emerald-700 underline">
                       Manage this payout / delete duplicate
                     </Link>
+                  )}
+
+                  {treasurer && payout.calculationType === "COMPETITION" && outstanding.length >= 2 && (
+                    <details className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                      <summary className="cursor-pointer font-semibold">Swap player prizes</summary>
+                      <p className="mt-2 text-sm">Swap the amounts and prize descriptions of two outstanding players. The approved total stays unchanged.</p>
+                      <form className="mt-3 grid gap-3" action={async (formData: FormData) => {
+                        "use server";
+                        await swapOutstandingPlayerPrizes(payout.id, String(formData.get("first") ?? ""), String(formData.get("second") ?? ""), Object.fromEntries(outstanding.map(t => [t.id, t.updatedAt.toISOString()])), String(formData.get("reason") ?? ""));
+                      }}>
+                        {["first", "second"].map((field, index) => (
+                          <label key={field} className="text-sm font-medium">Player {index + 1}
+                            <select name={field} required defaultValue="" className="mt-1 block w-full rounded border bg-white p-2">
+                              <option value="" disabled>Select player</option>
+                              {outstanding.map(t => <option key={t.id} value={t.id}>{t.recipientName} — £{Number(t.amount).toFixed(2)} — {t.accountReference}</option>)}
+                            </select>
+                          </label>
+                        ))}
+                        <label className="text-sm font-medium">Correction reason<input name="reason" required maxLength={500} className="mt-1 block w-full rounded border bg-white p-2" /></label>
+                        <button type="submit" className="rounded bg-slate-900 px-4 py-2 font-semibold text-white">Save prize swap</button>
+                      </form>
+                    </details>
                   )}
 
                   <div className="mt-6 overflow-hidden rounded-lg border border-slate-200">
