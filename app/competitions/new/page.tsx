@@ -19,6 +19,7 @@ export default function NewCompetitionPage() {
   const [intelligentGolfText, setIntelligentGolfText] = useState("");
   const [divisionTexts, setDivisionTexts] = useState(["", "", ""]);
   const [grossResultsText, setGrossResultsText] = useState("");
+  const [twosCount, setTwosCount] = useState("");
   const [twosPaidText, setTwosPaidText] = useState("");
   const [twosWinnersText, setTwosWinnersText] = useState("");
   const [notes, setNotes] = useState("");
@@ -37,7 +38,7 @@ export default function NewCompetitionPage() {
       entrants: entrantCount,
       entryFee: Number(entryFee) || 5,
       divisionCount,
-      twosEntrantsOverride: null,
+      twosEntrantsOverride: twosCount === "" ? null : Number(twosCount),
       twosWinnersPresent: null,
     });
   }, [
@@ -45,6 +46,7 @@ export default function NewCompetitionPage() {
     divisionTexts,
     grossResultsText,
     twosPaidText,
+    twosCount,
     twosWinnersText,
     entrantCount,
     entryFee,
@@ -73,7 +75,7 @@ export default function NewCompetitionPage() {
           twosPaidText,
           twosWinnersText,
           divisionCount,
-          twosEntrantsOverride: null,
+          twosEntrantsOverride: twosCount === "" ? null : Number(twosCount),
           twosWinnersPresent: null,
           notes,
         });
@@ -203,6 +205,7 @@ export default function NewCompetitionPage() {
                 <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                   <h2 className="text-lg font-semibold text-slate-900">Birdie 2s entrants</h2>
                   <p className="mt-1 text-sm font-medium text-amber-700">Paste ONLY the players who paid into the Birdie 2s. Do not paste the non-payers list. Leave blank for no 2s pot.</p>
+                  <Field label="Actual paying entrants (£1 each)"><input type="number" min="0" max={entrantCount} step="1" value={twosCount} onChange={(e) => setTwosCount(e.target.value)} placeholder="Use imported count" className="w-full rounded-lg border px-3 py-2" /></Field>
                   <textarea value={twosPaidText} onChange={(e) => setTwosPaidText(e.target.value)} rows={7} placeholder="Paste players who paid into Birdie 2s..." className="mt-4 w-full rounded-lg border border-slate-300 px-3 py-3 font-mono text-sm" />
                 </section>
 
@@ -254,7 +257,7 @@ export default function NewCompetitionPage() {
                   <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Summary label="Results recognised" value={String(preview.importData.players.length)} />
                     <Summary label="Birdie 2s entrants" value={String(preview.calculation.twosEntrants)} />
-                    <Summary label="Birdie 2s winners" value={String(preview.calculation.twosWinners)} />
+                    <Summary label="Winning Birdie 2s shares" value={String(preview.calculation.twosWinners)} />
                     <Summary label="2s entry" value={`£${preview.importData.twosEntryFee.toFixed(2)}`} />
                   </div>
                 </section>
@@ -415,13 +418,16 @@ export default function NewCompetitionPage() {
                   <h2 className="text-lg font-semibold text-slate-900">Competition Summary</h2>
                   <div className="mt-5 space-y-3">
                     <MoneyRow label="Competition income" value={preview.calculation.competitionIncome} />
+                    <MoneyRow label="Birdie 2s income" value={preview.calculation.twosPot} />
+                    <MoneyRow label="Total income" value={preview.calculation.totalGrossReceipts} bold />
                     <MoneyRow label="Prize fund" value={preview.calculation.prizeFund} />
                     <MoneyRow label="Birdie 2s pot" value={preview.calculation.twosPot} />
                     <MoneyRow label="Payment fees" value={preview.calculation.totalPaymentFees} />
-                    <MoneyRow label="Player top-ups" value={preview.calculation.totalPlayerPayout} />
+                    <MoneyRow label="Player top-ups" value={preview.playerPayouts.reduce((sum, player) => sum + player.amount, 0)} />
                     <MoneyRow label="Men's section payment" value={preview.sectionPayment} />
                     <div className="border-t border-slate-200 pt-3">
-                      <MoneyRow label="Total payout" value={preview.calculation.totalNetPayout} bold />
+                      <MoneyRow label="Total payout" value={preview.playerPayouts.reduce((sum, player) => sum + player.amount, 0) + preview.sectionPayment} bold />
+                      <MoneyRow label="Reconciliation difference" value={Math.round((preview.calculation.totalGrossReceipts - preview.calculation.totalPaymentFees - preview.sectionPayment - preview.playerPayouts.reduce((sum, player) => sum + player.amount, 0)) * 100) / 100} bold />
                     </div>
                   </div>
 
