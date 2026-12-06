@@ -154,16 +154,16 @@ export default async function TopUpsPage() {
                   {treasurer && payout.calculationType === "COMPETITION" && outstanding.length >= 2 && (
                     <details className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
                       <summary className="cursor-pointer font-semibold">Swap player prizes</summary>
-                      <p className="mt-2 text-sm">Swap the amounts and prize descriptions of two outstanding players. The approved total stays unchanged.</p>
+                      <p className="mt-2 text-sm">Select one individual prize from each player. Other prizes and the approved total stay unchanged.</p>
                       <form className="mt-3 grid gap-3" action={async (formData: FormData) => {
                         "use server";
-                        await swapOutstandingPlayerPrizes(payout.id, String(formData.get("first") ?? ""), String(formData.get("second") ?? ""), Object.fromEntries(outstanding.map(t => [t.id, t.updatedAt.toISOString()])), String(formData.get("reason") ?? ""));
+                        await swapOutstandingPlayerPrizes(payout.id, String(formData.get("first") ?? "").split("|")[0], String(formData.get("second") ?? "").split("|")[0], Object.fromEntries(outstanding.map(t => [t.id, t.updatedAt.toISOString()])), String(formData.get("reason") ?? ""), String(formData.get("first") ?? "").split("|").slice(1).join("|"), String(formData.get("second") ?? "").split("|").slice(1).join("|"));
                       }}>
                         {["first", "second"].map((field, index) => (
-                          <label key={field} className="text-sm font-medium">Player {index + 1}
+                          <label key={field} className="text-sm font-medium">Individual prize {index + 1}
                             <select name={field} required defaultValue="" className="mt-1 block w-full rounded border bg-white p-2">
-                              <option value="" disabled>Select player</option>
-                              {outstanding.map(t => <option key={t.id} value={t.id}>{t.recipientName} — £{Number(t.amount).toFixed(2)} — {t.accountReference}</option>)}
+                              <option value="" disabled>Select player and prize</option>
+                              {outstanding.flatMap(t => (t.accountReference ?? "").split(" + ").filter(prize => /£\d+\.\d{2}$/.test(prize)).map((prize, i) => <option key={`${t.id}-${i}`} value={`${t.id}|${prize}`}>{t.recipientName} — {prize}</option>))}
                             </select>
                           </label>
                         ))}
