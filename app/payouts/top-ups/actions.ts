@@ -102,7 +102,7 @@ export async function markPlayerTopUpComplete(
   revalidatePath("/");
 }
 
-export async function swapOutstandingPlayerPrizes(payoutId: string, firstId: string, secondId: string, expectedVersions: Record<string, string>, reason: string) {
+export async function swapOutstandingPlayerPrizes(payoutId: string, firstId: string, secondId: string, expectedVersions: Record<string, string>, reason: string, firstPrize: string, secondPrize: string) {
   const treasurer = await invoiceUser();
   if (!treasurer) throw new Error("Treasurer access required.");
   if (!firstId || !secondId || firstId === secondId || !reason.trim()) throw new Error("Select two different players and enter a correction reason.");
@@ -113,9 +113,26 @@ export async function swapOutstandingPlayerPrizes(payoutId: string, firstId: str
     const second = payout.topUps.find(t => t.id === secondId);
     if (!first || !second || first.completed || second.completed || first.recipientType !== "PLAYER" || second.recipientType !== "PLAYER") throw new Error("Both player top-ups must still be outstanding.");
     if (first.updatedAt.toISOString() !== expectedVersions[firstId] || second.updatedAt.toISOString() !== expectedVersions[secondId]) throw new Error("Payout changed. Refresh and review before correcting.");
-    await tx.payoutTopUp.update({ where: { id: first.id }, data: { amount: second.amount, accountReference: second.accountReference } });
-    await tx.payoutTopUp.update({ where: { id: second.id }, data: { amount: first.amount, accountReference: first.accountReference } });
-    const note = `[${new Date().toISOString()}] Treasurer ${treasurer.id}: ${reason.trim()}. ${first.recipientName}: £${first.amount} (${first.accountReference ?? ""}) → £${second.amount} (${second.accountReference ?? ""}); ${second.recipientName}: £${second.amount} (${second.accountReference ?? ""}) → £${first.amount} (${first.accountReference ?? ""}). Total unchanged.`;
+    function awards(t: typeof first) {
+      if (!t) throw new Error("Missing player.");
+      const lines = (t.accountReference ?? "").split(" + ");
+      const amounts = lines.map(line => {
+        const match = line.match(/£(\d+\.\d{2})$/);
+        if (!match) throw new Error("Prize details cannot be safely split.");
+        return Math.round(Number(match[1]) * 100);
+      });
+      if (amounts.reduce((a,b) => a+b,0) !== Math.round(Number(t.amount)*100)) throw new Error("Prize details do not match the player total.");
+      return { lines, amounts };
+    }
+    const a = awards(first), b = awards(second);
+    const i = a.lines.indexOf(firstPrize), j = b.lines.indexOf(secondPrize);
+    if (i < 0 || j < 0) throw new Error("Select a valid individual prize for each player.");
+    const firstAmount = (Math.round(Number(first.amount)*100) - a.amounts[i] + b.amounts[j])/100;
+    const secondAmount = (Math.round(Number(second.amount)*100) - b.amounts[j] + a.amounts[i])/100;
+    a.lines[i] = secondPrize; b.lines[j] = firstPrize;
+    await tx.payoutTopUp.update({ where: { id: first.id }, data: { amount: firstAmount, accountReference: a.lines.join(" + ") } });
+    await tx.payoutTopUp.update({ where: { id: second.id }, data: { amount: secondAmount, accountReference: b.lines.join(" + ") } });
+    const note = `[${new Date().toISOString()}] Treasurer ${treasurer.id}: ${reason.trim()}. Swapped individual prizes: ${first.recipientName}: ${firstPrize} → ${secondPrize}; ${second.recipientName}: ${secondPrize} → ${firstPrize}. Other prizes unchanged. Totals £${first.amount} → £${firstAmount.toFixed(2)} and £${second.amount} → £${secondAmount.toFixed(2)}.`;
     await tx.payoutRequest.update({ where: { id: payout.id }, data: { approvalNotes: [payout.approvalNotes, note].filter(Boolean).join("\n") } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   for (const path of ["/payouts/top-ups", "/payouts/history", "/payouts/approval", "/competitions/mens-payouts", "/"]) revalidatePath(path);
