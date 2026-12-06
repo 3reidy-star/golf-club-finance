@@ -45,7 +45,7 @@ export async function createMensCompetitionFromImport(input: CreateCompetitionIn
     entrants,
     entryFee,
     divisionCount: input.divisionCount,
-    twosEntrantsOverride: null,
+    twosEntrantsOverride: input.twosEntrantsOverride ?? null,
     twosWinnersPresent: null,
   });
 
@@ -60,7 +60,7 @@ export async function createMensCompetitionFromImport(input: CreateCompetitionIn
   if (!user) throw new Error("Treasurer user not found.");
 
   const reference = `COMP-${Date.now()}`;
-  const twosEntrants = preview.importData.twosPaidPlayers.length;
+  const twosEntrants = preview.calculation.twosEntrants;
   const twosWinners = preview.importData.twosWinners.length;
 
   return prisma.$transaction(async (tx) => {
