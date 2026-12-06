@@ -118,9 +118,7 @@ function parseTwosWinners(text: string): BirdieTwoWinner[] {
     }
   }
 
-  return Array.from(
-    new Map(winners.map((winner) => [nameKey(winner.playerName), winner])).values(),
-  );
+  return winners;
 }
 
 function addAward(
@@ -190,7 +188,7 @@ export function buildMensCompetitionPreview(input: Input): MensImportPreview {
   const calculation = calculateMensCompetition({
     entrants: input.entrants,
     entryFee: input.entryFee,
-    twosEntrants: paidPlayers.length,
+    twosEntrants: input.twosEntrantsOverride ?? paidPlayers.length,
     twosEntryFee: 1,
     twosWinners: twosWinners.length,
     feeRate: 0.04,
@@ -232,14 +230,20 @@ export function buildMensCompetitionPreview(input: Input): MensImportPreview {
     );
   }
 
-  for (const winner of twosWinners) {
+  for (const [index, winner] of twosWinners.entries()) {
+    const potPence = Math.round(calculation.twosPot * 100);
+    const share = (Math.floor(potPence / twosWinners.length) + (index < potPence % twosWinners.length ? 1 : 0)) / 100;
     addAward(
       payoutMap,
       winner.playerName,
       winner.hole ? `Birdie 2 (${winner.hole})` : "Birdie 2",
-      calculation.twosIndividualPayout,
+      share,
     );
   }
+
+  if (!Number.isInteger(calculation.twosEntrants) || calculation.twosEntrants < 0 || calculation.twosEntrants > input.entrants) errors.push("Invalid Birdie 2s entrant count.");
+  const actualTotal = roundMoney(Array.from(payoutMap.values()).reduce((sum, player) => sum + player.amount, 0) + Math.max(0, calculation.netSectionTopUp) + calculation.totalPaymentFees);
+  if (actualTotal !== calculation.totalGrossReceipts) errors.push("Actual payouts and fees do not reconcile with income.");
 
   return {
     importData: {
